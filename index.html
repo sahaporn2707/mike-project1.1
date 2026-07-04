@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>⚽ World Cup Rubik's Cube</title>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { width:100vw; height:100vh; overflow:hidden; font-family:'Inter',sans-serif; background:#061508; }
+    canvas { display:block; }
+
+    #ui {
+      position:absolute; top:18px; left:18px; z-index:10;
+      background:rgba(2,18,6,0.75);
+      border:1px solid rgba(60,200,80,0.22);
+      backdrop-filter:blur(14px);
+      border-radius:16px;
+      padding:16px 20px;
+      width:262px;
+      box-shadow:0 8px 40px rgba(0,0,0,0.65), inset 0 0 0 1px rgba(255,255,255,0.03);
+      color:#ccd;
+    }
+    #ui h1 { font-size:1.1rem; font-weight:700; color:#fff; margin-bottom:13px; }
+
+    .section { margin-bottom:10px; }
+    .label { font-size:.62rem; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:#3fc86a; margin-bottom:4px; }
+    .row { display:flex; gap:5px; align-items:center; flex-wrap:wrap; }
+    kbd {
+      background:rgba(0,160,60,.18); border:1px solid rgba(0,160,60,.4);
+      border-radius:5px; padding:2px 8px;
+      font-size:.73rem; font-weight:700; color:#5dea88;
+      font-family:'Inter',sans-serif;
+    }
+    .desc { font-size:.7rem; color:#667; margin-left:2px; }
+
+    .sep { margin-top:12px; padding-top:12px; border-top:1px solid rgba(60,200,80,.13); }
+    .status-label { font-size:.62rem; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:#3fc86a; margin-bottom:5px; }
+
+    .axis-row { display:flex; gap:5px; margin-bottom:7px; }
+    .ax {
+      flex:1; text-align:center; padding:4px 0;
+      border-radius:7px; border:1px solid rgba(0,160,60,.28);
+      background:rgba(0,35,12,.5); color:#3a7a3a;
+      font-size:.78rem; font-weight:700; transition:all .2s;
+    }
+    .ax.active { background:rgba(0,160,60,.3); border-color:#28d058; color:#fff; box-shadow:0 0 9px rgba(0,180,60,.33); }
+
+    .slice-row { display:flex; gap:5px; }
+    .sl {
+      flex:1; text-align:center; padding:4px 0;
+      border-radius:7px; border:1px solid rgba(0,160,60,.2);
+      background:rgba(0,35,12,.4); color:#3a7a3a;
+      font-size:.78rem; font-weight:700; transition:all .2s;
+    }
+    .sl.active { background:rgba(255,200,0,.2); border-color:#ffd700; color:#ffd700; box-shadow:0 0 8px rgba(255,200,0,.28); }
+
+    /* Buttons */
+    .btn-row { display:flex; gap:6px; margin-top:10px; }
+    .btn {
+      flex:1; padding:8px 0; border-radius:9px; border:none; cursor:pointer;
+      font-size:.76rem; font-weight:700; letter-spacing:.3px;
+      transition:all .18s; font-family:'Inter',sans-serif;
+    }
+    .btn-scramble { background:linear-gradient(135deg,#166830,#0b4420); color:#fff; box-shadow:0 4px 14px rgba(0,130,50,.3); }
+    .btn-scramble:hover { filter:brightness(1.2); transform:translateY(-1px); }
+    .btn-scramble:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+    .btn-reset { background:rgba(8,35,15,.7); color:#7aaa7a; border:1px solid rgba(60,200,80,.22); }
+    .btn-reset:hover { color:#fff; border-color:#3fc86a; }
+
+    /* Timer */
+    #timer-display {
+      font-size:1.85rem; font-weight:700; letter-spacing:2px;
+      color:#fff; text-align:center; font-variant-numeric:tabular-nums;
+      text-shadow:0 0 16px rgba(0,200,70,.4); margin:5px 0 8px;
+    }
+    #timer-display.running { color:#6af0a0; text-shadow:0 0 16px rgba(0,255,140,.5); }
+    #timer-display.done    { color:#ffd700; text-shadow:0 0 16px rgba(255,200,0,.5); }
+    .btn-timer { background:linear-gradient(135deg,#00994a,#005c2a); color:#fff; box-shadow:0 4px 12px rgba(0,140,80,.28); }
+    .btn-timer:hover { filter:brightness(1.2); transform:translateY(-1px); }
+    .btn-timer.stop { background:linear-gradient(135deg,#cc2222,#880000); box-shadow:0 4px 12px rgba(180,0,0,.28); }
+
+    /* Legend */
+    .legend-grid { display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; margin-top:5px; }
+    .li { display:flex; align-items:center; gap:6px; font-size:.68rem; color:#9aaa9a; }
+    .lc { width:14px; height:14px; border-radius:3px; flex-shrink:0; border:1px solid rgba(255,255,255,.12); }
+
+    /* Toast */
+    #toast {
+      position:absolute; bottom:26px; left:50%; transform:translateX(-50%);
+      background:rgba(0,120,50,.92); color:#fff;
+      padding:7px 22px; border-radius:20px;
+      font-size:.8rem; font-weight:600;
+      pointer-events:none; opacity:0; transition:opacity .25s; white-space:nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<div id="ui">
+  <h1>⚽ World Cup Cube</h1>
+
+  <div class="section">
+    <div class="label">เลือกแถว</div>
+    <div class="row"><kbd>← →</kbd><span class="desc">เปลี่ยนแกน X/Y/Z</span></div>
+    <div class="row" style="margin-top:3px"><kbd>↑ ↓</kbd><span class="desc">เลือกแถว −1/0/+1</span></div>
+  </div>
+  <div class="section">
+    <div class="label">บิดแถว</div>
+    <div class="row"><kbd>W</kbd><span class="desc">↺ ทวนเข็ม &nbsp;</span><kbd>S</kbd><span class="desc">↻ ตามเข็ม</span></div>
+  </div>
+  <div class="section">
+    <div class="label">หมุนดู</div>
+    <div class="row"><kbd>🖱 Drag</kbd></div>
+  </div>
+
+  <div class="sep">
+    <div class="status-label">สถานะ</div>
+    <div class="axis-row">
+      <div class="ax active" id="ax-x">X</div>
+      <div class="ax" id="ax-y">Y</div>
+      <div class="ax" id="ax-z">Z</div>
+    </div>
+    <div class="slice-row">
+      <div class="sl active" id="sl-n">−1</div>
+      <div class="sl" id="sl-0">0</div>
+      <div class="sl" id="sl-p">+1</div>
+    </div>
+  </div>
+
+  <div class="sep">
+    <div class="status-label">🌍 หน้ารูบิค</div>
+    <div class="legend-grid">
+      <div class="li"><div class="lc" style="background:#009C3B"></div>🇧🇷 Brazil</div>
+      <div class="li"><div class="lc" style="background:#74ACDF"></div>🇦🇷 Argentina</div>
+      <div class="li"><div class="lc" style="background:#002395"></div>🇫🇷 France</div>
+      <div class="li"><div class="lc" style="background:#FFCE00"></div>🇩🇪 Germany</div>
+      <div class="li"><div class="lc" style="background:#FFD700;border-color:#aa8800"></div>🏆 Trophy</div>
+      <div class="li"><div class="lc" style="background:#fff;border-color:#444"></div>⚽ Ball</div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-scramble" id="btn-scramble" onclick="scramble()">🔀 มั่วรูบิค</button>
+    <button class="btn btn-reset"    id="btn-reset"   onclick="resetCube()">🔄 รีเซ็ต</button>
+  </div>
+
+  <div class="sep">
+    <div class="status-label">⏱ จับเวลา</div>
+    <div id="timer-display">00:00.00</div>
+    <div class="btn-row">
+      <button class="btn btn-timer" id="btn-timer" onclick="toggleTimer()">▶ เริ่ม</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ════════════════════════════════════════════════════
+//   Canvas-drawn World Cup Face Textures
+// ════════════════════════════════════════════════════
+
+function makeTex(drawFn, size = 256) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  drawFn(ctx, size);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// ── 🇧🇷 Brazil ──────────────────────────────────────
+function drawBrazil(ctx, s) {
+  // Green bg
+  ctx.fillStyle = '#009C3B'; ctx.fillRect(0,0,s,s);
+  // Yellow diamond
+  ctx.fillStyle = '#FFDF00';
+  ctx.beginPath();
+  ctx.moveTo(s/2, s*0.06); ctx.lineTo(s*0.94, s/2);
+  ctx.lineTo(s/2, s*0.94); ctx.lineTo(s*0.06, s/2);
+  ctx.closePath(); ctx.fill();
+  // Blue circle
+  ctx.fillStyle = '#002776';
+  ctx.beginPath(); ctx.arc(s/2, s/2, s*0.26, 0, Math.PI*2); ctx.fill();
+  // White band
+  ctx.strokeStyle='rgba(255,255,255,0.7)'; ctx.lineWidth=s*0.04;
+  ctx.beginPath(); ctx.arc(s/2, s/2, s*0.22, Math.PI*1.15, Math.PI*0.15, false); ctx.stroke();
+  // Stars (simplified)
+  ctx.fillStyle='#FFDF00';
+  const starPts = [[0.5,0.37],[0.38,0.44],[0.42,0.56],[0.58,0.56],[0.62,0.44]];
+  starPts.forEach(([x,y]) => {
+    ctx.beginPath(); ctx.arc(x*s, y*s, s*0.028, 0, Math.PI*2); ctx.fill();
+  });
+  // Text
+  ctx.fillStyle='#fff'; ctx.font=`bold ${s*0.1}px Arial`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('BRASIL', s/2, s*0.655);
+}
+
+// ── 🇦🇷 Argentina ───────────────────────────────────
+function drawArgentina(ctx, s) {
+  ctx.fillStyle='#74ACDF'; ctx.fillRect(0,0,s,s/3);
+  ctx.fillStyle='#FFFFFF'; ctx.fillRect(0,s/3,s,s/3);
+  ctx.fillStyle='#74ACDF'; ctx.fillRect(0,s*2/3,s,s/3);
+  // Sun of May
+  const cx=s/2, cy=s/2, r=s*0.13;
+  ctx.fillStyle='#F6B40E';
+  // Rays
+  for (let i=0; i<16; i++) {
+    const a = (i/16)*Math.PI*2;
+    const inner = i%2===0 ? r : r*0.7;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a)*inner, cy + Math.sin(a)*inner);
+    ctx.lineTo(cx + Math.cos(a)*r*1.6, cy + Math.sin(a)*r*1.6);
+    ctx.lineWidth = i%2===0 ? s*0.025 : s*0.015;
+    ctx.strokeStyle='#F6B40E'; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.fill();
+  // Face
+  ctx.fillStyle='#c47500';
+  ctx.beginPath(); ctx.arc(cx-r*0.25, cy-r*0.15, r*0.12, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx+r*0.25, cy-r*0.15, r*0.12, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy+r*0.15, r*0.25, 0, Math.PI); ctx.stroke();
+}
+
+// ── 🇫🇷 France ──────────────────────────────────────
+function drawFrance(ctx, s) {
+  ctx.fillStyle='#002395'; ctx.fillRect(0,0,s/3,s);
+  ctx.fillStyle='#FFFFFF'; ctx.fillRect(s/3,0,s/3,s);
+  ctx.fillStyle='#ED2939'; ctx.fillRect(s*2/3,0,s/3,s);
+  // Rooster watermark
+  ctx.globalAlpha=0.12; ctx.font=`${s*0.55}px serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#fff'; ctx.fillText('🐓',s/2,s/2);
+  ctx.globalAlpha=1;
+}
+
+// ── 🇩🇪 Germany ─────────────────────────────────────
+function drawGermany(ctx, s) {
+  ctx.fillStyle='#000000'; ctx.fillRect(0,0,s,s/3);
+  ctx.fillStyle='#DD0000'; ctx.fillRect(0,s/3,s,s/3);
+  ctx.fillStyle='#FFCE00'; ctx.fillRect(0,s*2/3,s,s/3);
+  // Eagle silhouette (simplified)
+  ctx.globalAlpha=0.18; ctx.font=`${s*0.5}px serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='#FFD700'; ctx.fillText('🦅',s/2,s/2);
+  ctx.globalAlpha=1;
+}
+
+// ── 🏆 World Cup Trophy ─────────────────────────────
+function drawTrophy(ctx, s) {
+  // Dark green background
+  const grad = ctx.createRadialGradient(s/2,s/2,0, s/2,s/2,s*0.7);
+  grad.addColorStop(0,'#1a1200');
+  grad.addColorStop(1,'#0a0800');
+  ctx.fillStyle=grad; ctx.fillRect(0,0,s,s);
+  // Gold glow
+  const glow = ctx.createRadialGradient(s/2,s/2,0, s/2,s/2,s*0.45);
+  glow.addColorStop(0,'rgba(255,215,0,0.3)');
+  glow.addColorStop(1,'rgba(255,215,0,0)');
+  ctx.fillStyle=glow; ctx.fillRect(0,0,s,s);
+  // Trophy body
+  const gd = ctx.createLinearGradient(s*0.3,0, s*0.7,0);
+  gd.addColorStop(0,'#b8860b'); gd.addColorStop(0.4,'#FFD700');
+  gd.addColorStop(0.6,'#FFF0A0'); gd.addColorStop(1,'#b8860b');
+  ctx.fillStyle=gd;
+  // Cup
+  ctx.beginPath();
+  ctx.moveTo(s*0.28, s*0.18);
+  ctx.lineTo(s*0.72, s*0.18);
+  ctx.lineTo(s*0.62, s*0.52);
+  ctx.lineTo(s*0.38, s*0.52);
+  ctx.closePath(); ctx.fill();
+  // Handles
+  ctx.strokeStyle=gd; ctx.lineWidth=s*0.04;
+  ctx.beginPath(); ctx.arc(s*0.23,s*0.3, s*0.1, Math.PI*0.4, Math.PI*1.4); ctx.stroke();
+  ctx.beginPath(); ctx.arc(s*0.77,s*0.3, s*0.1, -Math.PI*0.4, Math.PI*0.6, true); ctx.stroke();
+  // Stem
+  ctx.fillStyle=gd;
+  ctx.fillRect(s*0.43, s*0.52, s*0.14, s*0.13);
+  // Base
+  ctx.fillRect(s*0.27, s*0.65, s*0.46, s*0.07);
+  ctx.fillRect(s*0.22, s*0.72, s*0.56, s*0.08);
+  // Stars
+  ctx.fillStyle='#FFF0A0'; ctx.font=`${s*0.12}px serif`;
+  ctx.textAlign='center'; ctx.fillText('★★★', s/2, s*0.17);
+  // FIFA text
+  ctx.fillStyle='rgba(255,215,0,0.9)'; ctx.font=`bold ${s*0.1}px Arial`;
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.fillText('FIFA', s/2, s*0.8);
+  ctx.font=`bold ${s*0.085}px Arial`;
+  ctx.fillText('WORLD CUP', s/2, s*0.9);
+}
+
+// ── ⚽ Football ─────────────────────────────────────
+function drawFootball(ctx, s) {
+  // Green pitch bg
+  const bg = ctx.createRadialGradient(s/2,s/2,0,s/2,s/2,s*0.7);
+  bg.addColorStop(0,'#1a7a1a'); bg.addColorStop(1,'#0d4d0d');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,s,s);
+  // Ball shadow
+  ctx.fillStyle='rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(s/2, s*0.58, s*0.36, s*0.07, 0, 0, Math.PI*2); ctx.fill();
+  // Ball
+  const cx=s/2, cy=s*0.44, r=s*0.35;
+  ctx.fillStyle='#FFFFFF';
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.fill();
+  // Pentagon pattern
+  ctx.fillStyle='#111';
+  function pentagon(x,y,size) {
+    ctx.beginPath();
+    for (let i=0;i<5;i++) {
+      const a = (i/5)*Math.PI*2 - Math.PI/2;
+      if(i===0) ctx.moveTo(x+Math.cos(a)*size, y+Math.sin(a)*size);
+      else ctx.lineTo(x+Math.cos(a)*size, y+Math.sin(a)*size);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  pentagon(cx,cy,r*0.32);
+  const offsets = [[0,-1],[0.951,-0.309],[0.588,0.809],[-0.588,0.809],[-0.951,-0.309]];
+  offsets.forEach(([ox,oy]) => pentagon(cx+ox*r*0.63, cy+oy*r*0.63, r*0.22));
+  // White outline on ball
+  ctx.strokeStyle='rgba(200,200,200,0.4)'; ctx.lineWidth=s*0.015;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+  // "2026" text
+  ctx.fillStyle='rgba(255,255,255,0.95)';
+  ctx.font=`bold ${s*0.1}px Arial`; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText('2026', s/2, s*0.92);
+  ctx.font=`${s*0.07}px Arial`;
+  ctx.fillText('WORLD CUP', s/2, s*0.99);
+}
+
+// Face textures array (BoxGeometry order: +X,-X,+Y,-Y,+Z,-Z)
+const FACE_TEX = [
+  makeTex(drawBrazil),     // +X Right
+  makeTex(drawArgentina),  // −X Left
+  makeTex(drawTrophy),     // +Y Up
+  makeTex(drawFootball),   // −Y Down
+  makeTex(drawFrance),     // +Z Front
+  makeTex(drawGermany),    // −Z Back
+];
+const INSIDE = 0x080808;
+
+// ════════════════════════════════════════════════════
+//   Three.js Scene
+// ════════════════════════════════════════════════════
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x061508);
+scene.fog = new THREE.FogExp2(0x061508, 0.04);
+
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(5.8, 4.8, 6.8);
+camera.lookAt(0,0,0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+const sun = new THREE.DirectionalLight(0xffffff, 0.85);
+sun.position.set(8,12,8); scene.add(sun);
+const fill = new THREE.DirectionalLight(0x88ffaa, 0.2);
+fill.position.set(-6,-4,-5); scene.add(fill);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan=false; controls.enableDamping=true;
+controls.dampingFactor=0.07; controls.minDistance=4; controls.maxDistance=16;
+
+// ── Build Cubelets ──────────────────────────────────
+const STEP   = 1.06;
+const cubelets = [];
+const boxGeo  = new THREE.BoxGeometry(1,1,1);
+const edgeGeo = new THREE.EdgesGeometry(boxGeo);
+
+function makeMats(lx, ly, lz) {
+  const ins = () => new THREE.MeshLambertMaterial({ color: INSIDE });
+  return [
+    lx=== 1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[0] }) : ins(),
+    lx===-1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[1] }) : ins(),
+    ly=== 1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[2] }) : ins(),
+    ly===-1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[3] }) : ins(),
+    lz=== 1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[4] }) : ins(),
+    lz===-1 ? new THREE.MeshLambertMaterial({ map: FACE_TEX[5] }) : ins(),
+  ];
+}
+
+function buildCube() {
+  for (let x=-1;x<=1;x++)
+    for (let y=-1;y<=1;y++)
+      for (let z=-1;z<=1;z++) {
+        const mesh = new THREE.Mesh(boxGeo.clone(), makeMats(x,y,z));
+        mesh.position.set(x*STEP, y*STEP, z*STEP);
+        mesh.add(new THREE.LineSegments(edgeGeo.clone(),
+          new THREE.LineBasicMaterial({ color:0x000000, linewidth:1 })));
+        scene.add(mesh);
+        cubelets.push({ mesh, lp:{x,y,z} });
+      }
+}
+buildCube();
+
+// ── Highlight ───────────────────────────────────────
+let hlPlane = null;
+function rebuildHL(axis, slice) {
+  if (hlPlane) scene.remove(hlPlane);
+  const w = 3*STEP+0.2;
+  hlPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(w,w),
+    new THREE.MeshBasicMaterial({ color:0xffdd00, transparent:true, opacity:0.09, side:THREE.DoubleSide, depthWrite:false })
+  );
+  const p = slice*STEP;
+  if      (axis==='x'){hlPlane.position.set(p,0,0); hlPlane.rotation.y=Math.PI/2;}
+  else if (axis==='y'){hlPlane.position.set(0,p,0); hlPlane.rotation.x=Math.PI/2;}
+  else                {hlPlane.position.set(0,0,p);}
+  scene.add(hlPlane);
+}
+
+// ── Selection ───────────────────────────────────────
+const AXES_A=['x','y','z'], SLICES_A=[-1,0,1];
+let selAxis='x', selSlice=-1;
+rebuildHL(selAxis, selSlice);
+
+function setAxis(a)  { selAxis=a;  updateUI(); rebuildHL(selAxis,selSlice); }
+function setSlice(s) { selSlice=s; updateUI(); rebuildHL(selAxis,selSlice); }
+function cycleAxis(d)  { setAxis( AXES_A[  (AXES_A.indexOf(selAxis)   +d+3)%3]); }
+function cycleSlice(d) { setSlice(SLICES_A[(SLICES_A.indexOf(selSlice)+d+3)%3]); }
+
+// ── UI ──────────────────────────────────────────────
+function updateUI() {
+  ['x','y','z'].forEach(a=>document.getElementById('ax-'+a).classList.toggle('active',a===selAxis));
+  [['n',-1],['0',0],['p',1]].forEach(([id,v])=>
+    document.getElementById('sl-'+id).classList.toggle('active',v===selSlice));
+}
+let _tt=null;
+function toast(msg){
+  const el=document.getElementById('toast'); el.textContent=msg; el.style.opacity='1';
+  clearTimeout(_tt); _tt=setTimeout(()=>el.style.opacity='0',900);
+}
+
+// ── Timer ───────────────────────────────────────────
+let timerRunning=false, timerStart=0, timerElapsed=0, timerRaf=null;
+function fmtTime(ms){
+  const t=Math.floor(ms);
+  return `${String(Math.floor(t/60000)).padStart(2,'0')}:${String(Math.floor(t%60000/1000)).padStart(2,'0')}.${String(Math.floor(t%1000/10)).padStart(2,'0')}`;
+}
+function tick(){
+  if(!timerRunning)return;
+  document.getElementById('timer-display').textContent=fmtTime(timerElapsed+performance.now()-timerStart);
+  timerRaf=requestAnimationFrame(tick);
+}
+window.startTimer=function(){
+  if(timerRunning)return;
+  timerRunning=true; timerStart=performance.now();
+  document.getElementById('timer-display').className='running';
+  const b=document.getElementById('btn-timer'); b.textContent='⏸ หยุด'; b.classList.add('stop');
+  timerRaf=requestAnimationFrame(tick);
+};
+window.stopTimer=function(){
+  if(!timerRunning)return;
+  timerElapsed+=performance.now()-timerStart; timerRunning=false;
+  cancelAnimationFrame(timerRaf);
+  const d=document.getElementById('timer-display'); d.textContent=fmtTime(timerElapsed); d.className='done';
+  const b=document.getElementById('btn-timer'); b.textContent='▶ เริ่ม'; b.classList.remove('stop');
+};
+function resetTimer(){
+  window.stopTimer(); timerElapsed=0;
+  const d=document.getElementById('timer-display'); d.textContent='00:00.00'; d.className='';
+}
+window.toggleTimer=()=>timerRunning?window.stopTimer():window.startTimer();
+
+// ── Rotate Slice ─────────────────────────────────────
+let isAnimating=false;
+function rotateSlice(axis, slice, cw, onDone){
+  if(isAnimating){if(onDone)onDone();return;}
+  isAnimating=true;
+  const angle=(Math.PI/2)*(cw?1:-1);
+  const members=cubelets.filter(c=>Math.round(c.lp[axis])===slice);
+  const pivot=new THREE.Group(); scene.add(pivot);
+  members.forEach(c=>pivot.attach(c.mesh));
+  const DUR=onDone?85:300, t0=performance.now();
+  (function step(now){
+    const raw=Math.min((now-t0)/DUR,1);
+    const t=raw<0.5?4*raw*raw*raw:1-Math.pow(-2*raw+2,3)/2;
+    pivot.rotation[axis]=angle*t;
+    if(raw<1){requestAnimationFrame(step);return;}
+    pivot.rotation[axis]=angle; pivot.updateMatrixWorld(true);
+    members.forEach(c=>{scene.attach(c.mesh);updateLP(c,axis,cw);});
+    scene.remove(pivot); isAnimating=false;
+    if(onDone)onDone();
+  })(t0);
+}
+function updateLP(c,axis,cw){
+  const{x,y,z}=c.lp;
+  if(axis==='y'){c.lp.x=cw?Math.round(z):Math.round(-z);c.lp.z=cw?Math.round(-x):Math.round(x);}
+  else if(axis==='x'){c.lp.y=cw?Math.round(-z):Math.round(z);c.lp.z=cw?Math.round(y):Math.round(-y);}
+  else{c.lp.x=cw?Math.round(-y):Math.round(y);c.lp.y=cw?Math.round(x):Math.round(-x);}
+}
+
+// ── Scramble ─────────────────────────────────────────
+let scrambleQ=[], autoStart=false;
+window.scramble=function(){
+  if(isAnimating||scrambleQ.length)return;
+  resetTimer();
+  let last='';
+  for(let i=0;i<22;i++){
+    let a; do{a=AXES_A[Math.floor(Math.random()*3)];}while(a===last); last=a;
+    scrambleQ.push({axis:a,slice:SLICES_A[Math.floor(Math.random()*3)],cw:Math.random()<.5});
+  }
+  document.getElementById('btn-scramble').disabled=true;
+  autoStart=true; runQ();
+};
+function runQ(){
+  if(!scrambleQ.length){
+    document.getElementById('btn-scramble').disabled=false;
+    if(autoStart){autoStart=false;window.startTimer();}return;
+  }
+  if(isAnimating){setTimeout(runQ,50);return;}
+  const{axis,slice,cw}=scrambleQ.shift();
+  rotateSlice(axis,slice,cw,runQ);
+}
+
+// ── Reset ────────────────────────────────────────────
+window.resetCube=function(){
+  if(isAnimating)return;
+  scrambleQ=[];autoStart=false;resetTimer();
+  cubelets.forEach(c=>scene.remove(c.mesh));
+  cubelets.length=0; buildCube();
+  toast('🔄 รีเซ็ตแล้ว!');
+};
+
+// ── Keyboard ─────────────────────────────────────────
+window.addEventListener('keydown',e=>{
+  if(scrambleQ.length)return;
+  switch(e.code){
+    case 'ArrowLeft':  e.preventDefault();cycleAxis(-1);toast(`แกน ${selAxis.toUpperCase()}`);break;
+    case 'ArrowRight': e.preventDefault();cycleAxis(+1);toast(`แกน ${selAxis.toUpperCase()}`);break;
+    case 'ArrowUp':    e.preventDefault();cycleSlice(+1);toast(`แถว ${selSlice}`);break;
+    case 'ArrowDown':  e.preventDefault();cycleSlice(-1);toast(`แถว ${selSlice}`);break;
+    case 'KeyW': window.startTimer();rotateSlice(selAxis,selSlice,true);toast(`↺ ${selAxis.toUpperCase()} แถว ${selSlice}`);break;
+    case 'KeyS': window.startTimer();rotateSlice(selAxis,selSlice,false);toast(`↻ ${selAxis.toUpperCase()} แถว ${selSlice}`);break;
+  }
+});
+
+// ── Resize ───────────────────────────────────────────
+window.addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+
+// ── Render loop ──────────────────────────────────────
+(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
+</script>
+</body>
+</html>
